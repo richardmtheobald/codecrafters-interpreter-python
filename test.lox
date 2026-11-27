@@ -1,0 +1,21 @@
+// greeting; has a semicolon and a "quote in the comment
+var greeting = "Hello; world}";
+print greeting;
+
+var apostrophe = "it's fine";
+print apostrophe;
+
+fun add(a, b) {
+  return a + b;
+}
+
+if (add(1, 2) > 2) {
+  print "big";
+  if (true) {
+    print "nested";
+  }
+} else {
+  print "small";
+}
+
+print "done"
