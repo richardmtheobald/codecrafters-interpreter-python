@@ -214,6 +214,8 @@ def main():
             file_contents = file.read()
         execute(parse(scan(file_contents)))
     elif command == "evaluate":
+        print sys.argv[2:]
+        exit(1)
         evaluate(sys.argv[2:])
     else:
         print(f"Unknown command: {command}", file=sys.stderr)
