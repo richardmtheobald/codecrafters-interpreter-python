@@ -1,25 +1,6 @@
 import sys
 
 def main():
-    if len(sys.argv) < 3:
-        print("Usage: ./your_program.sh tokenize <filename>", file=sys.stderr)
-        exit(1)
-
-    command = sys.argv[1]
-
-
-    if command == "tokenize":
-        filename = sys.argv[2]
-        with open(filename) as file:
-            file_contents = file.read()
-        execute(parse(scan(file_contents)))
-    elif command == "evaluate":
-        evaluate(sys.argv[2:])
-    else:
-        print(f"Unknown command: {command}", file=sys.stderr)
-        exit(1)
-
-
 
     label_dictionary = {
         "(":"LEFT_PAREN",
@@ -219,6 +200,24 @@ def main():
                     if left:
                         return left
                     return evaluate(right)
+
+    if len(sys.argv) < 3:
+        print("Usage: ./your_program.sh tokenize <filename>", file=sys.stderr)
+        exit(1)
+
+    command = sys.argv[1]
+
+
+    if command == "tokenize":
+        filename = sys.argv[2]
+        with open(filename) as file:
+            file_contents = file.read()
+        execute(parse(scan(file_contents)))
+    elif command == "evaluate":
+        evaluate(sys.argv[2:])
+    else:
+        print(f"Unknown command: {command}", file=sys.stderr)
+        exit(1)
 
 
 if __name__ == "__main__":
