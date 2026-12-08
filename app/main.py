@@ -217,7 +217,7 @@ def main():
         filename = sys.argv[2]
         with open(filename) as file:
             file_contents = file.read()
-        evaluate(parse(scan(file_contents)))
+        evaluate(file_contents)
     else:
         print(f"Unknown command: {command}", file=sys.stderr)
         exit(1)
