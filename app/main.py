@@ -1,95 +1,25 @@
 import sys
 
-def codecrafters_tokenize(text):
-    single = {
-        "(": "LEFT_PAREN", ")": "RIGHT_PAREN", "{": "LEFT_BRACE", "}": "RIGHT_BRACE",
-        ",": "COMMA", ".": "DOT", "-": "MINUS", "+": "PLUS", ";": "SEMICOLON", "*": "STAR",
-    }
-    double = {
-        "!": ("BANG", "BANG_EQUAL"), "=": ("EQUAL", "EQUAL_EQUAL"),
-        "<": ("LESS", "LESS_EQUAL"), ">": ("GREATER", "GREATER_EQUAL"),
-    }
-    keywords = {"and", "class", "else", "false", "for", "fun", "if", "nil", "or",
-                "print", "return", "super", "this", "true", "var", "while"}
-    had_error = False
-    line = 1
-    i = 0
-    while i < len(text):
-        c = text[i]
-        if c in single:
-            print(f"{single[c]} {c} null")
-            i += 1
-        elif c in double:
-            if i + 1 < len(text) and text[i + 1] == "=":
-                print(f"{double[c][1]} {c}= null")
-                i += 2
-            else:
-                print(f"{double[c][0]} {c} null")
-                i += 1
-        elif c == "/":
-            if i + 1 < len(text) and text[i + 1] == "/":
-                while i < len(text) and text[i] != "\n":
-                    i += 1
-            else:
-                print("SLASH / null")
-                i += 1
-        elif c in " \r\t":
-            i += 1
-        elif c == "\n":
-            line += 1
-            i += 1
-        elif c == '"':
-            start = i
-            i += 1
-            while i < len(text) and text[i] != '"':
-                if text[i] == "\n":
-                    line += 1
-                i += 1
-            if i >= len(text):
-                print(f"[line {line}] Error: Unterminated string.", file=sys.stderr)
-                had_error = True
-            else:
-                i += 1
-                print(f"STRING {text[start:i]} {text[start + 1:i - 1]}")
-        elif "0" <= c <= "9":
-            start = i
-            while i < len(text) and "0" <= text[i] <= "9":
-                i += 1
-            if i + 1 < len(text) and text[i] == "." and "0" <= text[i + 1] <= "9":
-                i += 1
-                while i < len(text) and "0" <= text[i] <= "9":
-                    i += 1
-            lexeme = text[start:i]
-            print(f"NUMBER {lexeme} {float(lexeme)}")
-        elif (c.isascii() and c.isalpha()) or c == "_":
-            start = i
-            while i < len(text) and ((text[i].isascii() and text[i].isalnum()) or text[i] == "_"):
-                i += 1
-            word = text[start:i]
-            token_type = word.upper() if word in keywords else "IDENTIFIER"
-            print(f"{token_type} {word} null")
-        else:
-            print(f"[line {line}] Error: Unexpected character: {c}", file=sys.stderr)
-            had_error = True
-            i += 1
-    print("EOF  null")
-    if had_error:
-        sys.exit(65)
-
 def main():
     if len(sys.argv) < 3:
         print("Usage: ./your_program.sh tokenize <filename>", file=sys.stderr)
         exit(1)
 
     command = sys.argv[1]
-    filename = sys.argv[2]
 
-    if command != "tokenize":
+
+    if command == "tokenize":
+        filename = sys.argv[2]
+        with open(filename) as file:
+            file_contents = file.read()
+        execute(parse(scan(file_contents)))
+    elif command == "evaluate":
+        evaluate(sys.argv[2:])
+    else:
         print(f"Unknown command: {command}", file=sys.stderr)
         exit(1)
 
-    with open(filename) as file:
-        file_contents = file.read()
+
 
     label_dictionary = {
         "(":"LEFT_PAREN",
@@ -108,6 +38,11 @@ def main():
         "!":"BANG"
     }
     language_keywords = ["and", "class", "else", "false", "for", "fun", "if", "nil", "or", "print", "return", "super", "this", "true", "var", "while"]
+    levels = [["OR"], ["AND"], ["GREATER", "LESS"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
+    operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG"]
+
+    variables = {}
+    functions = {}
 
     def label(word):
         word_type = "IDENTIFIER"
@@ -209,9 +144,82 @@ def main():
             block.append(statement)
         return block
 
-    #print(parse(scan(file_contents)))
-    #I worked ahead, but now I can't get past the initial tests the tasks wants. This is AI code to get me past those few until the tasks catch up with where I actually am.
-    codecrafters_tokenize(file_contents)
+    def execute(statements):
+        for statement in statements:
+            match statement[0][0]:
+                case "VAR":
+                    variables[statement[1][1]] = evaluate(statement[3:])
+                case "PRINT":
+                    print(evaluate(statement[1:]))
+                case "FUN":
+                    pass
+                case "IF":
+                    pass
+
+    def evaluate(tokens):
+        if len(tokens) == 1:
+            match tokens[0][0]:
+                case "IDENTIFIER":
+                    if tokens[0][1] in variables:
+                        return variables[tokens[0][1]]
+                case "NUMBER":
+                    return float(tokens[0][1])
+                case "STRING":
+                    return tokens[0][1].replace('"','')
+                case "TRUE":
+                    return True
+                case "FALSE":
+                    return False
+                case "NIL":
+                    return None
+        else:
+            last_operator_index = None
+            for level in levels:
+                parens_counter = 0
+                for index, token_tuple in enumerate(tokens):
+                    if token_tuple[0] == "LEFT_PAREN":
+                        parens_counter += 1
+                    elif token_tuple[0] == "RIGHT_PAREN":
+                        parens_counter -= 1
+                    elif token_tuple[0] in level and parens_counter == 0 and index > 0 and tokens[index - 1][0] not in operator_labels:
+                        last_operator_index = index
+                if last_operator_index is not None:
+                    break
+            if last_operator_index is None:
+                if tokens[0][0] == "MINUS":
+                    return -1 * evaluate(tokens[1:])
+                elif tokens[0][0] == "BANG":
+                    return not evaluate(tokens[1:])
+                elif tokens[0][0] == "LEFT_PAREN" and tokens[-1][0] == "RIGHT_PAREN":
+                    return evaluate(tokens[1:-1])
+                else:
+                    raise ValueError(f"can't evaluate: {tokens}")
+
+
+            left = evaluate(tokens[:last_operator_index])
+            right = tokens[last_operator_index + 1:]
+            match tokens[last_operator_index][0]:
+                case "PLUS":
+                    return left + evaluate(right)
+                case "MINUS":
+                    return left - evaluate(right)
+                case "STAR":
+                    return left * evaluate(right)
+                case "SLASH":
+                    return left / evaluate(right)
+                case "GREATER":
+                    return left > evaluate(right)
+                case "LESS":
+                    return left < evaluate(right)
+                case "AND":
+                    if not left:
+                        return left
+                    return evaluate(right)
+                case "OR":
+                    if left:
+                        return left
+                    return evaluate(right)
+
 
 if __name__ == "__main__":
     main()

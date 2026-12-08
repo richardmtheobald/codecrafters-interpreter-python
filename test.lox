@@ -5,8 +5,14 @@ print greeting;
 var apostrophe = "it's fine";
 print apostrophe;
 
+print 1 + 2 * 3
+
 fun add(a, b) {
   return a + b;
+}
+
+if (true and true) {
+  print "true"
 }
 
 if (add(1, 2) > 2) {
