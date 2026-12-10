@@ -30,7 +30,7 @@ def main():
     variables = {}
     functions = {}
 
-    def label(word):
+    def label(word, line = 0):
         word_type = "IDENTIFIER"
         if word in label_dictionary:
             word_type = label_dictionary[word]
@@ -41,7 +41,13 @@ def main():
         elif word[0] == '"':
             word_type = "STRING"
 
-        return (word_type, word)
+        return (word_type, word, line)
+
+    def check_scan_errors():
+        for message in scan_errors:
+            print(message, file=sys.stderr)
+        if scan_errors:
+            sys.exit(65)
 
     def scan(text):
         tokens = []
@@ -53,7 +59,7 @@ def main():
             if character in "!=<>/":
                 next_char = text[i + 1] if i + 1 < len(text) else None
                 if character in "!=<>" and next_char == "=":
-                    tokens.append(label((character + next_char)))
+                    tokens.append(label((character + next_char), line))
                     i += 2
                     continue
                 elif character == "/" and next_char == "/":
@@ -67,7 +73,7 @@ def main():
                 line += 1
                 i += 1
             elif character in label_dictionary:
-                tokens.append(label(character))
+                tokens.append(label(character, line))
                 i += 1
             elif character == '"':
                 start = i
@@ -80,17 +86,17 @@ def main():
                     scan_errors.append(f"[line {line}] Error: Unterminated string.")
                 else:
                     i += 1
-                    tokens.append(label(text[start:i]))
+                    tokens.append(label(text[start:i], line))
             elif character.isdigit():
                 start = i
                 while i < len(text) and (text[i].isdigit() or (text[i] == '.' and '.' not in text[start:i] and i + 1 < len(text) and text[i + 1].isdigit())):
                     i += 1
-                tokens.append(label(text[start:i]))
+                tokens.append(label(text[start:i], line))
             elif (character == "_" or (character.isascii() and character.isalpha())):
                 start = i
                 while i < len(text) and ((text[i].isascii() and text[i].isalnum()) or text[i] == "_"):
                     i += 1
-                tokens.append(label(text[start:i]))
+                tokens.append(label(text[start:i], line))
 
             else:
                 scan_errors.append(f"[line {line}] Error: Unexpected character: {character}")
@@ -102,10 +108,10 @@ def main():
         statement = []
         sub_block = []
         sub_block_open_counter = 0
-        for token_label, token in tokens:
+        for token_label, token, line in tokens:
             if sub_block_open_counter > 0:
                 if sub_block_open_counter != 1 or token_label != "RIGHT_BRACE":
-                    sub_block.append((token_label,token))
+                    sub_block.append((token_label,token, line))
                 if token_label == "LEFT_BRACE":
                     sub_block_open_counter +=1
                 elif token_label == "RIGHT_BRACE":
@@ -123,7 +129,7 @@ def main():
                     case "LEFT_BRACE":
                         sub_block_open_counter = 1
                     case _:
-                        statement.append((token_label,token))
+                        statement.append((token_label,token, line))
         if len(statement) > 0:
             block.append(statement)
         return block
@@ -134,7 +140,7 @@ def main():
                 case "VAR":
                     variables[statement[1][1]] = evaluate(statement[3:])
                 case "PRINT":
-                    print(evaluate(statement[1:]))
+                    print(stringify(evaluate(statement[1:])))
                 case "FUN":
                     pass
                 case "IF":
@@ -171,30 +177,52 @@ def main():
                     break
             if last_operator_index is None:
                 if tokens[0][0] == "MINUS":
-                    return -1 * evaluate(tokens[1:])
+                    value = evaluate(tokens[1:])
+                    if not isinstance(value, float):
+                        raise RuntimeError("Operand must be a number.", tokens[0][2])
+                    return -1 * value
                 elif tokens[0][0] == "BANG":
-                    return not evaluate(tokens[1:])
+                    value = evaluate(tokens[1:])
+                    return not value
                 elif tokens[0][0] == "LEFT_PAREN" and tokens[-1][0] == "RIGHT_PAREN":
                     return evaluate(tokens[1:-1])
                 else:
-                    raise ValueError(f"can't evaluate: {tokens}")
+                    raise RuntimeError(f"can't evaluate: {tokens}", tokens[0][2])
 
 
             left = evaluate(tokens[:last_operator_index])
             right = tokens[last_operator_index + 1:]
             match tokens[last_operator_index][0]:
                 case "PLUS":
-                    return left + evaluate(right)
+                    right_value = evaluate(right)
+                    if type(left) != type(right_value) or type(left) not in (float, str):
+                        raise RuntimeError("Operands must be two numbers or two strings.", tokens[last_operator_index][2])
+                    return left + right_value
                 case "MINUS":
-                    return left - evaluate(right)
+                    right_value = evaluate(right)
+                    if not isinstance(left, float) or not isinstance(right_value, float):
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                    return left - right_value
                 case "STAR":
-                    return left * evaluate(right)
+                    right_value = evaluate(right)
+                    if not isinstance(left, float) or not isinstance(right_value, float):
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                    return left * right_value
                 case "SLASH":
-                    return left / evaluate(right)
+                    right_value = evaluate(right)
+                    if not isinstance(left, float) or not isinstance(right_value, float):
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                    return left / right_value
                 case "GREATER":
-                    return left > evaluate(right)
+                    right_value = evaluate(right)
+                    if not isinstance(left, float) or not isinstance(right_value, float):
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                    return left > right_value
                 case "LESS":
-                    return left < evaluate(right)
+                    right_value = evaluate(right)
+                    if not isinstance(left, float) or not isinstance(right_value, float):
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                    return left < right_value
                 case "AND":
                     if not left:
                         return left
@@ -204,9 +232,15 @@ def main():
                         return left
                     return evaluate(right)
                 case "GREATER_EQUAL":
-                    return left >= evaluate(right)
+                    right_value = evaluate(right)
+                    if not isinstance(left, float) or not isinstance(right_value, float):
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                    return left >= right_value
                 case "LESS_EQUAL":
-                    return left <= evaluate(right)
+                    right_value = evaluate(right)
+                    if not isinstance(left, float) or not isinstance(right_value, float):
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                    return left <= right_value
                 case "EQUAL_EQUAL":
                     right_value = evaluate(right)
                     return type(left) == type(right_value) and left == right_value
@@ -215,7 +249,7 @@ def main():
                     return not (type(left) == type(right_value) and left == right_value)
 
     def print_tokens(tokens):
-        for token_label, text in tokens:
+        for token_label, text, line in tokens:
             if token_label == "STRING":
                 literal = text[1:-1]
             elif token_label == "NUMBER":
@@ -242,29 +276,32 @@ def main():
 
     command = sys.argv[1]
 
-
-    if command == "tokenize":
-        filename = sys.argv[2]
-        with open(filename) as file:
-            file_contents = file.read()
-        print_tokens(scan(file_contents))
-        for message in scan_errors:
-            print(message, file=sys.stderr)
-        if scan_errors:
-            sys.exit(65)
-    elif command == "evaluate":
-        filename = sys.argv[2]
-        with open(filename) as file:
-            file_contents = file.read()
-        print(stringify(evaluate(scan(file_contents))))
-    elif command == "run":
-        filename = sys.argv[2]
-        with open(filename) as file:
-            file_contents = file.read()
-        execute(parse(scan(file_contents)))
-    else:
-        print(f"Unknown command: {command}", file=sys.stderr)
-        exit(1)
+    try:
+        if command == "tokenize":
+            filename = sys.argv[2]
+            with open(filename) as file:
+                file_contents = file.read()
+            print_tokens(scan(file_contents))
+            check_scan_errors()
+        elif command == "evaluate":
+            filename = sys.argv[2]
+            with open(filename) as file:
+                file_contents = file.read()
+            check_scan_errors()
+            print(stringify(evaluate(scan(file_contents))))
+        elif command == "run":
+            filename = sys.argv[2]
+            with open(filename) as file:
+                file_contents = file.read()
+            check_scan_errors()
+            execute(parse(scan(file_contents)))
+        else:
+            raise RuntimeError(f"Unknown command: {command}", 0)
+    except RuntimeError as error:
+        message, line = error.args
+        print(message, file=sys.stderr)
+        print(f"[line {line}]", file=sys.stderr)
+        sys.exit(70)
 
 
 if __name__ == "__main__":
