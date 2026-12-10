@@ -148,6 +148,8 @@ def main():
                     pass
                 case "IF":
                     pass
+                case _:
+                    evaluate(statement)
 
     def evaluate(tokens):
         if len(tokens) == 0:
