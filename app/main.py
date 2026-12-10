@@ -1,7 +1,7 @@
 import sys
 
 def main():
-
+    scan_errors = []
     label_dictionary = {
         "(":"LEFT_PAREN",
         ")":"RIGHT_PAREN",
@@ -16,7 +16,12 @@ def main():
         "=":"EQUAL",
         ">":"GREATER",
         "<":"LESS",
-        "!":"BANG"
+        "!":"BANG",
+        "==":"EQUAL_EQUAL",
+        "!=":"BANG_EQUAL",
+        "<=":"LESS_EQUAL",
+        ">=":"GREATER_EQUAL",
+        ".":"DOT"
     }
     language_keywords = ["and", "class", "else", "false", "for", "fun", "if", "nil", "or", "print", "return", "super", "this", "true", "var", "while"]
     levels = [["OR"], ["AND"], ["GREATER", "LESS"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
@@ -40,58 +45,56 @@ def main():
 
     def scan(text):
         tokens = []
-        word = ""
-        in_double_quotes = False
-        in_single_quotes = False
-        in_comment = False
-        for index, character in enumerate(text):
-            if in_comment:
-                if character == "\n":
-                    in_comment = False
+        line = 1
+        i = 0
+        while i < len(text):
+            character = text[i]
+
+            if character in "!=<>/":
+                next_char = text[i + 1] if i + 1 < len(text) else None
+                if character in "!=<>" and next_char == "=":
+                    tokens.append(label((character + next_char)))
+                    i += 2
+                    continue
+                elif character == "/" and next_char == "/":
+                    while i < len(text) and text[i] != "\n":
+                        i += 1
+                    continue
+
+            if character in " \t\r":
+                i += 1
+            elif character == "\n":
+                line += 1
+                i += 1
+            elif character in label_dictionary:
+                tokens.append(label(character))
+                i += 1
+            elif character == '"':
+                start = i
+                i += 1
+                while i < len(text) and text[i] != '"':
+                    if text[i] == '\n':
+                        line += 1
+                    i += 1
+                if i == len(text):
+                    scan_errors.append(f"[line {line}] Error: Unterminated string.")
+                else:
+                    i += 1
+                    tokens.append(label(text[start:i]))
+            elif character.isdigit():
+                start = i
+                while i < len(text) and (text[i].isdigit() or (text[i] == '.' and '.' not in text[start:i] and i + 1 < len(text) and text[i + 1].isdigit())):
+                    i += 1
+                tokens.append(label(text[start:i]))
+            elif (character == "_" or (character.isascii() and character.isalpha())):
+                start = i
+                while i < len(text) and ((text[i].isascii() and text[i].isalnum()) or text[i] == "_"):
+                    i += 1
+                tokens.append(label(text[start:i]))
+
             else:
-                match character:
-                    case '/':
-                        if not in_single_quotes and not in_double_quotes:
-                            next_char = text[index + 1] if index + 1 < len(text) else None
-                            if next_char == "/":
-                                in_comment = True
-                            else:
-                                word += character
-                        else:
-                            word += character
-                    case '"':
-                        if not in_single_quotes:
-                            if in_double_quotes:
-                                in_double_quotes = False
-                            else:
-                                in_double_quotes = True
-                        word += character
-                    case "'":
-                        if not in_double_quotes:
-                            if in_single_quotes:
-                                in_single_quotes = False
-                            else:
-                                in_single_quotes = True
-                        word += character
-                    case ";" | "(" | ")" | "{" | "}" | ",":
-                        if not in_single_quotes and not in_double_quotes:
-                            if len(word) > 0:
-                                tokens.append(label(word))
-                                word = ""
-                            tokens.append(label(character))
-                        else:
-                            word += character
-                    case " " | "\n" | "\t":
-                        if not in_single_quotes and not in_double_quotes:
-                            if len(word) > 0:
-                                tokens.append(label(word))
-                                word = ""
-                        else:
-                            word += character
-                    case _:
-                        word += character
-        if len(word) > 0:
-            tokens.append(label(word))
+                scan_errors.append(f"[line {line}] Error: Unexpected character: {character}")
+                i += 1
         return tokens
 
     def parse(tokens):
@@ -201,6 +204,17 @@ def main():
                         return left
                     return evaluate(right)
 
+    def print_tokens(tokens):
+        for token_label, text in tokens:
+            if token_label == "STRING":
+                literal = text[1:-1]
+            elif token_label == "NUMBER":
+                literal = float(text)
+            else:
+                literal = "null"
+            print(f"{token_label} {text} {literal}")
+        print("EOF  null")
+
     if len(sys.argv) < 3:
         print("Usage: ./your_program.sh tokenize <filename>", file=sys.stderr)
         exit(1)
@@ -212,7 +226,11 @@ def main():
         filename = sys.argv[2]
         with open(filename) as file:
             file_contents = file.read()
-        execute(parse(scan(file_contents)))
+        print_tokens(scan(file_contents))
+        for message in scan_errors:
+            print(message, file=sys.stderr)
+        if scan_errors:
+            sys.exit(65)
     elif command == "evaluate":
         filename = sys.argv[2]
         with open(filename) as file:
@@ -227,6 +245,11 @@ def main():
                 print("nil")
             case _:
                 print(results)
+    elif command == "run":
+        filename = sys.argv[2]
+        with open(filename) as file:
+            file_contents = file.read()
+        execute(parse(scan(file_contents)))
     else:
         print(f"Unknown command: {command}", file=sys.stderr)
         exit(1)
