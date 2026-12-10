@@ -209,10 +209,10 @@ def main():
                     return left <= evaluate(right)
                 case "EQUAL_EQUAL":
                     right_value = evaluate(right)
-                    return type(left) == type(right) and left == right_value
+                    return type(left) == type(right_value) and left == right_value
                 case "BANG_EQUAL":
                     right_value = evaluate(right)
-                    return not (type(left) == type(right) and left == right_value)
+                    return not (type(left) == type(right_value) and left == right_value)
 
     def print_tokens(tokens):
         for token_label, text in tokens:
