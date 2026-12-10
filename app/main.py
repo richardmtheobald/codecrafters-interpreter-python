@@ -24,8 +24,8 @@ def main():
         ".":"DOT"
     }
     language_keywords = ["and", "class", "else", "false", "for", "fun", "if", "nil", "or", "print", "return", "super", "this", "true", "var", "while"]
-    levels = [["OR"], ["AND"], ["GREATER", "LESS"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
-    operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG"]
+    levels = [["OR"], ["AND"], ["EQUAL_EQUAL", "BANG_EQUAL"], ["GREATER", "LESS", "GREATER_EQUAL", "LESS_EQUAL"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
+    operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL"]
 
     variables = {}
     functions = {}
@@ -203,6 +203,16 @@ def main():
                     if left:
                         return left
                     return evaluate(right)
+                case "GREATER_EQUAL":
+                    return left >= evaluate(right)
+                case "LESS_EQUAL":
+                    return left <= evaluate(right)
+                case "EQUAL_EQUAL":
+                    right_value = evaluate(right)
+                    return type(left) == type(right) and left == right_value
+                case "BANG_EQUAL":
+                    right_value = evaluate(right)
+                    return not (type(left) == type(right) and left == right_value)
 
     def print_tokens(tokens):
         for token_label, text in tokens:
