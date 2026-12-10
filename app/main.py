@@ -141,7 +141,10 @@ def main():
         for statement in statements:
             match statement[0][0]:
                 case "VAR":
-                    variables[statement[1][1]] = evaluate(statement[3:])
+                    variable_value = "nil"
+                    if len(statement) > 3:
+                        variable_value = evaluate(statement[3:])
+                    variables[statement[1][1]] = variable_value
                 case "PRINT":
                     print(stringify(evaluate(statement[1:])))
                 case "FUN":
