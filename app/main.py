@@ -159,6 +159,8 @@ def main():
                 case "IDENTIFIER":
                     if tokens[0][1] in variables:
                         return variables[tokens[0][1]]
+                    else:
+                        raise RuntimeError(f"Undefined variable '{tokens[0][1]}'.", tokens[0][2])
                 case "NUMBER":
                     return float(tokens[0][1])
                 case "STRING":
