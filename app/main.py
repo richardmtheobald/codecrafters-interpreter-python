@@ -215,6 +215,17 @@ def main():
             print(f"{token_label} {text} {literal}")
         print("EOF  null")
 
+    def stringify(value):
+        if value is None:
+            return "nil"
+        if value is True:
+            return "true"
+        if value is False:
+            return "false"
+        if isinstance(value, float) and value.is_integer():
+            return str(int(value))
+        return str(value)
+
     if len(sys.argv) < 3:
         print("Usage: ./your_program.sh tokenize <filename>", file=sys.stderr)
         exit(1)
@@ -235,16 +246,7 @@ def main():
         filename = sys.argv[2]
         with open(filename) as file:
             file_contents = file.read()
-        results = evaluate(scan(file_contents))
-        match results:
-            case True:
-                print("true")
-            case False:
-                print("false")
-            case None:
-                print("nil")
-            case _:
-                print(results)
+        print(stringify(evaluate(scan(file_contents))))
     elif command == "run":
         filename = sys.argv[2]
         with open(filename) as file:
