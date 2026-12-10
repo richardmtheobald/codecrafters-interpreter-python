@@ -1,5 +1,8 @@
 import sys
 
+class CompileError(Exception):
+    pass
+
 def main():
     scan_errors = []
     label_dictionary = {
@@ -147,7 +150,9 @@ def main():
                     pass
 
     def evaluate(tokens):
-        if len(tokens) == 1:
+        if len(tokens) == 0:
+            raise CompileError("Expect expression.")
+        elif len(tokens) == 1:
             match tokens[0][0]:
                 case "IDENTIFIER":
                     if tokens[0][1] in variables:
@@ -302,6 +307,10 @@ def main():
         print(message, file=sys.stderr)
         print(f"[line {line}]", file=sys.stderr)
         sys.exit(70)
+    except CompileError as error:
+        message = error.args
+        print(message, file=sys.stderr)
+        sys.exit(65)
 
 
 if __name__ == "__main__":
