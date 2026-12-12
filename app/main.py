@@ -30,7 +30,7 @@ def main():
     levels = [["EQUAL"], ["OR"], ["AND"], ["EQUAL_EQUAL", "BANG_EQUAL"], ["GREATER", "LESS", "GREATER_EQUAL", "LESS_EQUAL"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
     operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL", "EQUAL"]
 
-    variables = {}
+    scoped_variables = [{}]
     functions = {}
 
     def label(word, line = 0):
@@ -127,24 +127,37 @@ def main():
             else:
                 match token_label:
                     case "SEMICOLON":
+                        if not statement:
+                            raise CompileError(f"Expect expression.", line)
                         block.append(statement)
                         statement = []
                     case "LEFT_BRACE":
                         sub_block_open_counter = 1
+                    case "RIGHT_BRACE":
+                        raise CompileError(f"Expect expression.", line)
                     case _:
                         statement.append((token_label,token, line))
+        if sub_block_open_counter > 0:
+            raise CompileError("Expect '}' after block.")
         if len(statement) > 0:
             block.append(statement)
         return block
 
     def execute(statements):
         for statement in statements:
+            if isinstance(statement[0], list):
+                scoped_variables.append({})
+                try:
+                    execute(statement[0])
+                finally:
+                    scoped_variables.pop()
+                continue
             match statement[0][0]:
                 case "VAR":
                     variable_value = None
                     if len(statement) > 3:
                         variable_value = evaluate(statement[3:])
-                    variables[statement[1][1]] = variable_value
+                    scoped_variables[-1][statement[1][1]] = variable_value
                 case "PRINT":
                     print(stringify(evaluate(statement[1:])))
                 case "FUN":
@@ -160,10 +173,10 @@ def main():
         elif len(tokens) == 1:
             match tokens[0][0]:
                 case "IDENTIFIER":
-                    if tokens[0][1] in variables:
-                        return variables[tokens[0][1]]
-                    else:
-                        raise RuntimeError(f"Undefined variable '{tokens[0][1]}'.", tokens[0][2])
+                    for scope in reversed(scoped_variables):
+                        if tokens[0][1] in scope:
+                            return scope[tokens[0][1]]
+                    raise RuntimeError(f"Undefined variable '{tokens[0][1]}'.", tokens[0][2])
                 case "NUMBER":
                     return float(tokens[0][1])
                 case "STRING":
@@ -208,10 +221,11 @@ def main():
                     raise CompileError("Invalid assignment target.")
                 name = target[0][1]
                 value = evaluate(tokens[last_operator_index + 1:])
-                if name not in variables:
-                    raise RuntimeError(f"Undefined variable '{name}'.", tokens[last_operator_index][2])
-                variables[name] = value
-                return value
+                for scope in reversed(scoped_variables):
+                    if name in scope:
+                        scope[name] = value
+                        return value
+                raise RuntimeError(f"Undefined variable '{name}'.", tokens[last_operator_index][2])
 
             left = evaluate(tokens[:last_operator_index])
             right = tokens[last_operator_index + 1:]
