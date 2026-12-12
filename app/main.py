@@ -28,7 +28,7 @@ def main():
     }
     language_keywords = ["and", "class", "else", "false", "for", "fun", "if", "nil", "or", "print", "return", "super", "this", "true", "var", "while"]
     levels = [["EQUAL"], ["OR"], ["AND"], ["EQUAL_EQUAL", "BANG_EQUAL"], ["GREATER", "LESS", "GREATER_EQUAL", "LESS_EQUAL"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
-    operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL"]
+    operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL", "EQUAL"]
 
     variables = {}
     functions = {}
@@ -141,7 +141,7 @@ def main():
         for statement in statements:
             match statement[0][0]:
                 case "VAR":
-                    variable_value = "nil"
+                    variable_value = None
                     if len(statement) > 3:
                         variable_value = evaluate(statement[3:])
                     variables[statement[1][1]] = variable_value
@@ -305,8 +305,8 @@ def main():
             with open(filename) as file:
                 file_contents = file.read()
             tokens = scan(file_contents)
-            check_scan_errors()
             print_tokens(tokens)
+            check_scan_errors()
         elif command == "evaluate":
             filename = sys.argv[2]
             with open(filename) as file:
