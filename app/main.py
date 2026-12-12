@@ -143,14 +143,43 @@ def main():
             block.append(statement)
         return block
 
+    def run_block(block):
+        scoped_variables.append({})
+        try:
+            execute(block)
+        finally:
+            scoped_variables.pop()
+
+    def is_truthy(value):
+        return value is not None and value is not False
+
+    def run_if(tokens):
+        condition = []
+        parens_counter = 0
+        for index, token_tuple in enumerate(tokens[1:]):
+            if token_tuple[0] == "LEFT_PAREN":
+                parens_counter += 1
+            elif token_tuple[0] == "RIGHT_PAREN":
+                parens_counter -= 1
+                if parens_counter == 0:
+                    condition.append(token_tuple)
+                    index += 1
+                    break
+            condition.append(token_tuple)
+        index += 1 #bypass IF
+        do_execute = is_truthy(evaluate(condition))
+        if do_execute:
+            if isinstance(tokens[index], list):
+                run_block(tokens[index])
+            else:
+                execute([tokens[index:]])
+        return do_execute
+
     def execute(statements):
+        was_last_if_true = False
         for statement in statements:
             if isinstance(statement[0], list):
-                scoped_variables.append({})
-                try:
-                    execute(statement[0])
-                finally:
-                    scoped_variables.pop()
+                run_block(statement[0])
                 continue
             match statement[0][0]:
                 case "VAR":
@@ -163,7 +192,15 @@ def main():
                 case "FUN":
                     pass
                 case "IF":
-                    pass
+                    was_last_if_true = run_if(statement)
+                case "ELSE":
+                    if not was_last_if_true
+                        if isinstance(statement[1], list):
+                            run_block(statement[1])
+                        elif statement[1][0] == "IF":
+                            was_last_if_true = run_if(statement[1:])
+                        else:
+                            execute([statement[1:]])
                 case _:
                     evaluate(statement)
 
@@ -209,7 +246,7 @@ def main():
                     return -1 * value
                 elif tokens[0][0] == "BANG":
                     value = evaluate(tokens[1:])
-                    return not value
+                    return not is_truthy(value)
                 elif tokens[0][0] == "LEFT_PAREN" and tokens[-1][0] == "RIGHT_PAREN":
                     return evaluate(tokens[1:-1])
                 else:
@@ -261,11 +298,11 @@ def main():
                         raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
                     return left < right_value
                 case "AND":
-                    if not left:
+                    if not is_truthy(left):
                         return left
                     return evaluate(right)
                 case "OR":
-                    if left:
+                    if is_truthy(left):
                         return left
                     return evaluate(right)
                 case "GREATER_EQUAL":
