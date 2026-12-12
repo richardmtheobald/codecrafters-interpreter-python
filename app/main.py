@@ -111,6 +111,7 @@ def main():
         statement = []
         sub_block = []
         sub_block_open_counter = 0
+        parens_depth = 0
         for token_label, token, line in tokens:
             if sub_block_open_counter > 0:
                 if sub_block_open_counter != 1 or token_label != "RIGHT_BRACE":
@@ -127,14 +128,31 @@ def main():
             else:
                 match token_label:
                     case "SEMICOLON":
-                        if not statement:
-                            raise CompileError(f"Expect expression.", line)
-                        block.append(statement)
-                        statement = []
+                        if parens_depth > 0:
+                            statement.append((token_label, token, line))
+                        else:
+                            if not statement:
+                                raise CompileError(f"Expect expression.", line)
+                            block.append(statement)
+                            statement = []
+                    case "LEFT_PAREN":
+                        parens_depth += 1
+                        statement.append((token_label, token, line))
+                    case "RIGHT_PAREN":
+                        parens_depth -= 1
+                        statement.append((token_label, token, line))
                     case "LEFT_BRACE":
+                        if parens_depth > 0:
+                            raise CompileError("Expect expression.", line)
                         sub_block_open_counter = 1
                     case "RIGHT_BRACE":
                         raise CompileError(f"Expect expression.", line)
+                    case "ELSE": #leave the else attached to the if
+                        if not statement:
+                            if not block or not isinstance(block[-1][0], tuple) or block[-1][0][0] not in ("IF", "WHILE", "FOR"):
+                                raise CompileError("Expect expression.", line)
+                            statement = block.pop()
+                        statement.append((token_label, token, line))
                     case _:
                         statement.append((token_label,token, line))
         if sub_block_open_counter > 0:
@@ -153,7 +171,7 @@ def main():
     def is_truthy(value):
         return value is not None and value is not False
 
-    def run_if(tokens):
+    def find_conditions(tokens):
         condition = []
         parens_counter = 0
         for index, token_tuple in enumerate(tokens[1:]):
@@ -166,21 +184,42 @@ def main():
                     index += 1
                     break
             condition.append(token_tuple)
-        index += 1 #bypass IF
-        do_execute = is_truthy(evaluate(condition))
-        if isinstance(tokens[index], tuple) and tokens[index][0] == "IF":
-            if not do_execute:
-                return True
-            return run_if(tokens[index:])
-        if do_execute:
-            if isinstance(tokens[index], list):
-                run_block(tokens[index])
-            else:
-                execute([tokens[index:]])
-        return do_execute
+        index += 1 #bypass primary command
+        return index, condition
+
+    def run_while(condition, body, increment=[]):
+        while not condition or is_truthy(evaluate(condition)):
+            run_body(body)
+            if increment:
+                evaluate(increment)
+
+    def run_body(body):
+        if not body:
+            raise CompileError("Expect expression.")
+        if isinstance(body[0], list):
+            run_block(body[0])
+        else:
+            if body[0][0] == "VAR":
+                raise CompileError("Expect expression.")
+            execute([body])
+
+    def run_if(tokens):
+        body_index, condition = find_conditions(tokens)
+        rest = tokens[body_index:]
+        body = rest
+        else_part = []
+        if not (rest and isinstance(rest[0], tuple) and rest[0][0] == "IF"):
+            for index, item in enumerate(rest):
+                if isinstance(item, tuple) and item[0] == "ELSE":
+                    body = rest[:index]
+                    else_part = rest[index + 1:]
+                    break
+        if is_truthy(evaluate(condition)):
+            run_body(body)
+        elif else_part:
+            run_body(else_part)
 
     def execute(statements):
-        was_last_if_true = False
         for statement in statements:
             if isinstance(statement[0], list):
                 run_block(statement[0])
@@ -196,15 +235,29 @@ def main():
                 case "FUN":
                     pass
                 case "IF":
-                    was_last_if_true = run_if(statement)
-                case "ELSE":
-                    if not was_last_if_true:
-                        if isinstance(statement[1], list):
-                            run_block(statement[1])
-                        elif statement[1][0] == "IF":
-                            was_last_if_true = run_if(statement[1:])
+                    run_if(statement)
+                case "WHILE":
+                    body_index, condition = find_conditions(statement)
+                    run_while(condition, statement[body_index:])
+                case "FOR":
+                    body_index, header = find_conditions(statement)
+                    body = statement[body_index:]
+                    parts = [[]]
+                    for token in header[1:-1]:
+                        if token[0] == "SEMICOLON":
+                            parts.append([])
                         else:
-                            execute([statement[1:]])
+                            parts[-1].append(token)
+                    initializer, condition, increment = parts
+                    if body and isinstance(body[0], tuple) and body[0][0] == "VAR":
+                        raise CompileError("Expect expression.", statement[0][2])
+                    scoped_variables.append({})
+                    try:
+                        if initializer:
+                            execute([initializer])
+                        run_while(condition, [[body, increment] if increment else [body]])
+                    finally:
+                        scoped_variables.pop()
                 case _:
                     evaluate(statement)
 
