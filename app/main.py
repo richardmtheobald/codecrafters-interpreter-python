@@ -27,7 +27,7 @@ def main():
         ".":"DOT"
     }
     language_keywords = ["and", "class", "else", "false", "for", "fun", "if", "nil", "or", "print", "return", "super", "this", "true", "var", "while"]
-    levels = [["OR"], ["AND"], ["EQUAL_EQUAL", "BANG_EQUAL"], ["GREATER", "LESS", "GREATER_EQUAL", "LESS_EQUAL"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
+    levels = [["EQUAL"], ["OR"], ["AND"], ["EQUAL_EQUAL", "BANG_EQUAL"], ["GREATER", "LESS", "GREATER_EQUAL", "LESS_EQUAL"], ["PLUS", "MINUS"], ["STAR", "SLASH"]]
     operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL"]
 
     variables = {}
@@ -184,7 +184,8 @@ def main():
                     elif token_tuple[0] == "RIGHT_PAREN":
                         parens_counter -= 1
                     elif token_tuple[0] in level and parens_counter == 0 and index > 0 and tokens[index - 1][0] not in operator_labels:
-                        last_operator_index = index
+                        if token_tuple[0] != "EQUAL" or last_operator_index is None:
+                            last_operator_index = index
                 if last_operator_index is not None:
                     break
             if last_operator_index is None:
@@ -201,6 +202,16 @@ def main():
                 else:
                     raise RuntimeError(f"can't evaluate: {tokens}", tokens[0][2])
 
+            if tokens[last_operator_index][0] == "EQUAL":
+                target = tokens[:last_operator_index]
+                if len(target) != 1 or target[0][0] != "IDENTIFIER":
+                    raise CompileError("Invalid assignment target.")
+                name = target[0][1]
+                value = evaluate(tokens[last_operator_index + 1:])
+                if name not in variables:
+                    raise RuntimeError(f"Undefined variable '{name}'.", tokens[last_operator_index][2])
+                variables[name] = value
+                return value
 
             left = evaluate(tokens[:last_operator_index])
             right = tokens[last_operator_index + 1:]
@@ -293,20 +304,23 @@ def main():
             filename = sys.argv[2]
             with open(filename) as file:
                 file_contents = file.read()
-            print_tokens(scan(file_contents))
+            tokens = scan(file_contents)
             check_scan_errors()
+            print_tokens(tokens)
         elif command == "evaluate":
             filename = sys.argv[2]
             with open(filename) as file:
                 file_contents = file.read()
+            tokens = scan(file_contents)
             check_scan_errors()
-            print(stringify(evaluate(scan(file_contents))))
+            print(stringify(evaluate(tokens)))
         elif command == "run":
             filename = sys.argv[2]
             with open(filename) as file:
                 file_contents = file.read()
+            tokens = scan(file_contents)
             check_scan_errors()
-            execute(parse(scan(file_contents)))
+            execute(parse(tokens))
         else:
             raise RuntimeError(f"Unknown command: {command}", 0)
     except RuntimeError as error:
@@ -315,7 +329,7 @@ def main():
         print(f"[line {line}]", file=sys.stderr)
         sys.exit(70)
     except CompileError as error:
-        message = error.args
+        message = error.args[0]
         print(message, file=sys.stderr)
         sys.exit(65)
 
