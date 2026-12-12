@@ -168,6 +168,10 @@ def main():
             condition.append(token_tuple)
         index += 1 #bypass IF
         do_execute = is_truthy(evaluate(condition))
+        if isinstance(tokens[index], tuple) and tokens[index][0] == "IF":
+            if not do_execute:
+                return True
+            return run_if(tokens[index:])
         if do_execute:
             if isinstance(tokens[index], list):
                 run_block(tokens[index])
