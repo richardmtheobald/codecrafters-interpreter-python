@@ -328,6 +328,13 @@ def main():
             tokens = scan(file_contents)
             check_scan_errors()
             print(stringify(evaluate(tokens)))
+        elif command == "parse":
+            filename = sys.argv[2]
+            with open(filename) as file:
+                file_contents = file.read()
+            tokens = scan(file_contents)
+            check_scan_errors()
+            print(parse(tokens))
         elif command == "run":
             filename = sys.argv[2]
             with open(filename) as file:
