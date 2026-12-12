@@ -194,7 +194,7 @@ def main():
                 case "IF":
                     was_last_if_true = run_if(statement)
                 case "ELSE":
-                    if not was_last_if_true
+                    if not was_last_if_true:
                         if isinstance(statement[1], list):
                             run_block(statement[1])
                         elif statement[1][0] == "IF":
