@@ -1,4 +1,5 @@
 import sys
+import time
 
 class CompileError(Exception):
     pass
@@ -31,6 +32,7 @@ def main():
     operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL", "EQUAL"]
 
     scoped_variables = [{}]
+    scoped_variables[0]["clock"] = ("FUNCTION", [], lambda: float(int(time.time())))
 
     def label(word, line = 0):
         word_type = "IDENTIFIER"
@@ -324,6 +326,8 @@ def main():
                         argument_values = [evaluate(argument) for argument in arguments]
                         if len(fun_data[1]) != len(argument_values):
                             raise RuntimeError(f"Expected {len(fun_data[1])} arguments but got {len(argument_values)}.", tokens[0][2])
+                        if callable(fun_data[2]):
+                            return fun_data[2](*argument_values)
                         scoped_variables.append({})
                         for index, parameter in enumerate(fun_data[1]):
                             scoped_variables[-1][parameter[1]] = argument_values[index]
