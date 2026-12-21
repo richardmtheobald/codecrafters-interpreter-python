@@ -32,7 +32,7 @@ def main():
     operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL", "EQUAL"]
 
     scoped_variables = [{}]
-    scoped_variables[0]["clock"] = ("FUNCTION", [], lambda: float(int(time.time())))
+    scoped_variables[0]["clock"] = ("FUNCTION", [], lambda: float(int(time.time())), "clock")
 
     def label(word, line = 0):
         word_type = "IDENTIFIER"
@@ -234,7 +234,7 @@ def main():
                 case "FUN":
                     body_index, condition = find_conditions(statement)
                     condition_identifiers = [token for token in condition[1:] if token[0] == "IDENTIFIER"]
-                    scoped_variables[-1][condition[0][1]] = ("FUNCTION",condition_identifiers,statement[body_index])
+                    scoped_variables[-1][condition[0][1]] = ("FUNCTION",condition_identifiers,statement[body_index], condition[0][1])
                 case "IF":
                     run_if(statement)
                 case "WHILE":
@@ -431,6 +431,10 @@ def main():
             return "false"
         if isinstance(value, float) and value.is_integer():
             return str(int(value))
+        if isinstance(value, tuple) and value[0] == "FUNCTION":
+            if callable(value[2]):
+                return "<native fn>"
+            return f"<fn {value[3]}>"
         return str(value)
 
     if len(sys.argv) < 3:
