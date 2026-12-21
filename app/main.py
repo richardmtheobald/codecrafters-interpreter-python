@@ -31,7 +31,6 @@ def main():
     operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL", "EQUAL"]
 
     scoped_variables = [{}]
-    functions = {}
 
     def label(word, line = 0):
         word_type = "IDENTIFIER"
@@ -187,11 +186,9 @@ def main():
         index += 1 #bypass primary command
         return index, condition
 
-    def run_while(condition, body, increment=[]):
+    def run_while(condition, body):
         while not condition or is_truthy(evaluate(condition)):
             run_body(body)
-            if increment:
-                evaluate(increment)
 
     def run_body(body):
         if not body:
@@ -233,7 +230,9 @@ def main():
                 case "PRINT":
                     print(stringify(evaluate(statement[1:])))
                 case "FUN":
-                    pass
+                    body_index, condition = find_conditions(statement)
+                    condition_identifiers = [token for token in condition[1:] if token[0] == "IDENTIFIER"]
+                    scoped_variables[-1][condition[0][1]] = ("FUNCTION",condition_identifiers,statement[body_index])
                 case "IF":
                     run_if(statement)
                 case "WHILE":
@@ -306,6 +305,35 @@ def main():
                     return not is_truthy(value)
                 elif tokens[0][0] == "LEFT_PAREN" and tokens[-1][0] == "RIGHT_PAREN":
                     return evaluate(tokens[1:-1])
+                elif tokens[0][0] == 'IDENTIFIER' and tokens[1][0] == 'LEFT_PAREN' and tokens[-1][0] == 'RIGHT_PAREN':
+                    fun_data = evaluate(tokens[:1])
+                    if isinstance(fun_data, tuple) and fun_data[0] == "FUNCTION":
+                        arguments = []
+                        if tokens[2:-1]:
+                            arguments = [[]]
+                            parens_counter = 0
+                            for token in tokens[2:-1]:
+                                if token[0] == "LEFT_PAREN":
+                                    parens_counter += 1
+                                elif token[0] == "RIGHT_PAREN":
+                                    parens_counter -= 1
+                                if token[0] == "COMMA" and parens_counter == 0:
+                                    arguments.append([])
+                                else:
+                                    arguments[-1].append(token)
+                        argument_values = [evaluate(argument) for argument in arguments]
+                        if len(fun_data[1]) != len(argument_values):
+                            raise RuntimeError(f"Expected {len(fun_data[1])} arguments but got {len(argument_values)}.", tokens[0][2])
+                        scoped_variables.append({})
+                        for index, parameter in enumerate(fun_data[1]):
+                            scoped_variables[-1][parameter[1]] = argument_values[index]
+                        try:
+                            execute(fun_data[2])
+                        finally:
+                            scoped_variables.pop()
+                        return None
+                    else:
+                        raise RuntimeError(f"Can only call functions and classes.", tokens[0][2])
                 else:
                     raise RuntimeError(f"can't evaluate: {tokens}", tokens[0][2])
 
