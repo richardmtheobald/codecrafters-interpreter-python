@@ -4,6 +4,9 @@ import time
 class CompileError(Exception):
     pass
 
+class ReturnValue(Exception):
+    pass
+
 class LoxFunction:
     def __init__(self, name, params, body):
         self.name = name
@@ -328,6 +331,8 @@ def main():
                         run_while(condition, [[body, increment] if increment else [body]])
                     finally:
                         scoped_variables.pop()
+                case "RETURN":
+                    raise ReturnValue(evaluate(statement[1:]) if len(statement) > 1 else None)
                 case _:
                     evaluate(statement)
 
@@ -402,6 +407,8 @@ def main():
                             scoped_variables[-1][parameter.token_value] = argument_values[index]
                         try:
                             execute(fun_data.body)
+                        except ReturnValue as return_value:
+                            return return_value.args[0]
                         finally:
                             scoped_variables.pop()
                         return None
