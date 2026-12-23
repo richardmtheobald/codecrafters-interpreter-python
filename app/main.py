@@ -4,6 +4,18 @@ import time
 class CompileError(Exception):
     pass
 
+class LoxFunction:
+    def __init__(self, name, params, body):
+        self.name = name
+        self.params = params
+        self.body = body
+
+class Token:
+    def __init__(self, token_type, token_value, token_line):
+        self.token_type = token_type
+        self.token_value = token_value
+        self.token_line = token_line
+
 def main():
     scan_errors = []
     label_dictionary = {
@@ -32,7 +44,7 @@ def main():
     operator_labels = ["OR", "AND", "GREATER", "LESS", "PLUS", "MINUS", "STAR", "SLASH", "BANG", "EQUAL_EQUAL", "BANG_EQUAL", "GREATER_EQUAL", "LESS_EQUAL", "EQUAL"]
 
     scoped_variables = [{}]
-    scoped_variables[0]["clock"] = ("FUNCTION", [], lambda: float(int(time.time())), "clock")
+    scoped_variables[0]["clock"] = LoxFunction("clock", [], lambda: float(int(time.time())))
 
     def label(word, line = 0):
         word_type = "IDENTIFIER"
@@ -45,7 +57,7 @@ def main():
         elif word[0] == '"':
             word_type = "STRING"
 
-        return (word_type, word, line)
+        return Token(word_type, word, line)
 
     def check_scan_errors():
         for message in scan_errors:
@@ -107,58 +119,115 @@ def main():
                 i += 1
         return tokens
 
+    def check_function(statement):
+        index = 2
+        if index >= len(statement) or not isinstance(statement[index], Token) or statement[index].token_type != "LEFT_PAREN":
+            raise CompileError(f"[line {statement[0].token_line}] Error at '{statement[1].token_value}': Expect '(' after function name.")
+        index += 1
+        if index < len(statement) and isinstance(statement[index], Token) and statement[index].token_type == "RIGHT_PAREN":
+            index += 1
+        else:
+            while True:
+                token = statement[index] if index < len(statement) else None
+                if not isinstance(token, Token) or token.token_type != "IDENTIFIER":
+                    raise CompileError(f"[line {statement[0].token_line}] Error at '{token.token_value if isinstance(token, Token) else '{'}': Expect parameter name.")
+                index += 1
+                token = statement[index] if index < len(statement) else None
+                if isinstance(token, Token) and token.token_type == "COMMA":
+                    index += 1
+                elif isinstance(token, Token) and token.token_type == "RIGHT_PAREN":
+                    index += 1
+                    break
+                else:
+                    raise CompileError(f"[line {statement[0].token_line}] Error at '{token.token_value if isinstance(token, Token) else '{'}': Expect ')' after parameters.")
+        if index >= len(statement) or not isinstance(statement[index], list):
+            token = statement[index] if index < len(statement) else statement[-1]
+            raise CompileError(f"[line {token.token_line}] Error at '{token.token_value}': Expect '{{' before function body.")
+
     def parse(tokens):
         block = []
         statement = []
         sub_block = []
         sub_block_open_counter = 0
         parens_depth = 0
-        for token_label, token, line in tokens:
+        for token in tokens:
             if sub_block_open_counter > 0:
-                if sub_block_open_counter != 1 or token_label != "RIGHT_BRACE":
-                    sub_block.append((token_label,token, line))
-                if token_label == "LEFT_BRACE":
+                if sub_block_open_counter != 1 or token.token_type != "RIGHT_BRACE":
+                    sub_block.append(token)
+                if token.token_type == "LEFT_BRACE":
                     sub_block_open_counter +=1
-                elif token_label == "RIGHT_BRACE":
+                elif token.token_type == "RIGHT_BRACE":
                     sub_block_open_counter -=1
                     if sub_block_open_counter == 0:
                         statement.append(parse(sub_block))
+                        if isinstance(statement[0], Token) and statement[0].token_type == "FUN":
+                            check_function(statement)
                         block.append(statement)
                         statement = []
                         sub_block = []
             else:
-                match token_label:
+                match token.token_type:
                     case "SEMICOLON":
                         if parens_depth > 0:
-                            statement.append((token_label, token, line))
+                            if statement[0].token_type != "FOR" or parens_depth > 1:
+                                previous = statement[-1]
+                                if previous.token_type in ("LEFT_PAREN", "COMMA") or previous.token_type in operator_labels:
+                                    message = "Expect expression."
+                                else:
+                                    depth = 0
+                                    for index in range(len(statement) - 1, -1, -1):
+                                        if statement[index].token_type == "RIGHT_PAREN":
+                                            depth += 1
+                                        elif statement[index].token_type == "LEFT_PAREN":
+                                            if depth == 0:
+                                                break
+                                            depth -= 1
+                                    if index > 0 and statement[index - 1].token_type in ("IDENTIFIER", "RIGHT_PAREN"):
+                                        message = "Expect ')' after arguments."
+                                    else:
+                                        message = "Expect ')' after expression."
+                                raise CompileError(f"[line {token.token_line}] Error at ';': {message}")
+                            statement.append(token)
                         else:
                             if not statement:
-                                raise CompileError(f"Expect expression.", line)
+                                raise CompileError(f"Expect expression.", token.token_line)
+                            if isinstance(statement[0], Token) and statement[0].token_type == "FUN":
+                                check_function(statement)
                             block.append(statement)
                             statement = []
                     case "LEFT_PAREN":
                         parens_depth += 1
-                        statement.append((token_label, token, line))
+                        statement.append(token)
                     case "RIGHT_PAREN":
                         parens_depth -= 1
-                        statement.append((token_label, token, line))
+                        if parens_depth < 0:
+                            if statement and isinstance(statement[0], Token) and statement[0].token_type == "PRINT":
+                                message = "Expect ';' after value."
+                            elif statement and isinstance(statement[0], Token) and statement[0].token_type == "VAR":
+                                message = "Expect ';' after variable declaration."
+                            else:
+                                message = "Expect ';' after expression."
+                            raise CompileError(f"[line {token.token_line}] Error at ')': {message}")
+                        statement.append(token)
                     case "LEFT_BRACE":
                         if parens_depth > 0:
-                            raise CompileError("Expect expression.", line)
+                            raise CompileError("Expect expression.", token.token_line)
                         sub_block_open_counter = 1
                     case "RIGHT_BRACE":
-                        raise CompileError(f"Expect expression.", line)
+                        raise CompileError(f"Expect expression.", token.token_line)
                     case "ELSE": #leave the else attached to the if
                         if not statement:
-                            if not block or not isinstance(block[-1][0], tuple) or block[-1][0][0] not in ("IF", "WHILE", "FOR"):
-                                raise CompileError("Expect expression.", line)
+                            if not block or not isinstance(block[-1][0], Token) or block[-1][0].token_type not in ("IF", "WHILE", "FOR"):
+                                raise CompileError("Expect expression.", token.token_line)
                             statement = block.pop()
-                        statement.append((token_label, token, line))
+                        statement.append(token)
                     case _:
-                        statement.append((token_label,token, line))
+                        statement.append(token)
         if sub_block_open_counter > 0:
             raise CompileError("Expect '}' after block.")
         if len(statement) > 0:
+            if isinstance(statement[0], Token) and statement[0].token_type == "FUN":
+                check_function(statement)
             block.append(statement)
         return block
 
@@ -175,16 +244,16 @@ def main():
     def find_conditions(tokens):
         condition = []
         parens_counter = 0
-        for index, token_tuple in enumerate(tokens[1:]):
-            if token_tuple[0] == "LEFT_PAREN":
+        for index, token in enumerate(tokens[1:]):
+            if token.token_type == "LEFT_PAREN":
                 parens_counter += 1
-            elif token_tuple[0] == "RIGHT_PAREN":
+            elif token.token_type == "RIGHT_PAREN":
                 parens_counter -= 1
                 if parens_counter == 0:
-                    condition.append(token_tuple)
+                    condition.append(token)
                     index += 1
                     break
-            condition.append(token_tuple)
+            condition.append(token)
         index += 1 #bypass primary command
         return index, condition
 
@@ -198,7 +267,7 @@ def main():
         if isinstance(body[0], list):
             run_block(body[0])
         else:
-            if body[0][0] == "VAR":
+            if body[0].token_type == "VAR":
                 raise CompileError("Expect expression.")
             execute([body])
 
@@ -207,9 +276,9 @@ def main():
         rest = tokens[body_index:]
         body = rest
         else_part = []
-        if not (rest and isinstance(rest[0], tuple) and rest[0][0] == "IF"):
+        if not (rest and isinstance(rest[0], Token) and rest[0].token_type == "IF"):
             for index, item in enumerate(rest):
-                if isinstance(item, tuple) and item[0] == "ELSE":
+                if isinstance(item, Token) and item.token_type == "ELSE":
                     body = rest[:index]
                     else_part = rest[index + 1:]
                     break
@@ -223,18 +292,18 @@ def main():
             if isinstance(statement[0], list):
                 run_block(statement[0])
                 continue
-            match statement[0][0]:
+            match statement[0].token_type:
                 case "VAR":
                     variable_value = None
                     if len(statement) > 3:
                         variable_value = evaluate(statement[3:])
-                    scoped_variables[-1][statement[1][1]] = variable_value
+                    scoped_variables[-1][statement[1].token_value] = variable_value
                 case "PRINT":
                     print(stringify(evaluate(statement[1:])))
                 case "FUN":
                     body_index, condition = find_conditions(statement)
-                    condition_identifiers = [token for token in condition[1:] if token[0] == "IDENTIFIER"]
-                    scoped_variables[-1][condition[0][1]] = ("FUNCTION",condition_identifiers,statement[body_index], condition[0][1])
+                    condition_identifiers = [token for token in condition[1:] if token.token_type == "IDENTIFIER"]
+                    scoped_variables[-1][condition[0].token_value] = LoxFunction(condition[0].token_value, condition_identifiers, statement[body_index])
                 case "IF":
                     run_if(statement)
                 case "WHILE":
@@ -245,13 +314,13 @@ def main():
                     body = statement[body_index:]
                     parts = [[]]
                     for token in header[1:-1]:
-                        if token[0] == "SEMICOLON":
+                        if token.token_type == "SEMICOLON":
                             parts.append([])
                         else:
                             parts[-1].append(token)
                     initializer, condition, increment = parts
-                    if body and isinstance(body[0], tuple) and body[0][0] == "VAR":
-                        raise CompileError("Expect expression.", statement[0][2])
+                    if body and isinstance(body[0], Token) and body[0].token_type == "VAR":
+                        raise CompileError("Expect expression.", statement[0].token_line)
                     scoped_variables.append({})
                     try:
                         if initializer:
@@ -266,16 +335,16 @@ def main():
         if len(tokens) == 0:
             raise CompileError("Expect expression.")
         elif len(tokens) == 1:
-            match tokens[0][0]:
+            match tokens[0].token_type:
                 case "IDENTIFIER":
                     for scope in reversed(scoped_variables):
-                        if tokens[0][1] in scope:
-                            return scope[tokens[0][1]]
-                    raise RuntimeError(f"Undefined variable '{tokens[0][1]}'.", tokens[0][2])
+                        if tokens[0].token_value in scope:
+                            return scope[tokens[0].token_value]
+                    raise RuntimeError(f"Undefined variable '{tokens[0].token_value}'.", tokens[0].token_line)
                 case "NUMBER":
-                    return float(tokens[0][1])
+                    return float(tokens[0].token_value)
                 case "STRING":
-                    return tokens[0][1].replace('"','')
+                    return tokens[0].token_value.replace('"','')
                 case "TRUE":
                     return True
                 case "FALSE":
@@ -286,105 +355,105 @@ def main():
             last_operator_index = None
             for level in levels:
                 parens_counter = 0
-                for index, token_tuple in enumerate(tokens):
-                    if token_tuple[0] == "LEFT_PAREN":
+                for index, token in enumerate(tokens):
+                    if token.token_type == "LEFT_PAREN":
                         parens_counter += 1
-                    elif token_tuple[0] == "RIGHT_PAREN":
+                    elif token.token_type == "RIGHT_PAREN":
                         parens_counter -= 1
-                    elif token_tuple[0] in level and parens_counter == 0 and index > 0 and tokens[index - 1][0] not in operator_labels:
-                        if token_tuple[0] != "EQUAL" or last_operator_index is None:
+                    elif token.token_type in level and parens_counter == 0 and index > 0 and tokens[index - 1].token_type not in operator_labels:
+                        if token.token_type != "EQUAL" or last_operator_index is None:
                             last_operator_index = index
                 if last_operator_index is not None:
                     break
             if last_operator_index is None:
-                if tokens[0][0] == "MINUS":
+                if tokens[0].token_type == "MINUS":
                     value = evaluate(tokens[1:])
                     if not isinstance(value, float):
-                        raise RuntimeError("Operand must be a number.", tokens[0][2])
+                        raise RuntimeError("Operand must be a number.", tokens[0].token_line)
                     return -1 * value
-                elif tokens[0][0] == "BANG":
+                elif tokens[0].token_type == "BANG":
                     value = evaluate(tokens[1:])
                     return not is_truthy(value)
-                elif tokens[0][0] == "LEFT_PAREN" and tokens[-1][0] == "RIGHT_PAREN":
+                elif tokens[0].token_type == "LEFT_PAREN" and tokens[-1].token_type == "RIGHT_PAREN":
                     return evaluate(tokens[1:-1])
-                elif tokens[0][0] == 'IDENTIFIER' and tokens[1][0] == 'LEFT_PAREN' and tokens[-1][0] == 'RIGHT_PAREN':
+                elif tokens[0].token_type == 'IDENTIFIER' and tokens[1].token_type == 'LEFT_PAREN' and tokens[-1].token_type == 'RIGHT_PAREN':
                     fun_data = evaluate(tokens[:1])
-                    if isinstance(fun_data, tuple) and fun_data[0] == "FUNCTION":
+                    if isinstance(fun_data, LoxFunction):
                         arguments = []
                         if tokens[2:-1]:
                             arguments = [[]]
                             parens_counter = 0
                             for token in tokens[2:-1]:
-                                if token[0] == "LEFT_PAREN":
+                                if token.token_type == "LEFT_PAREN":
                                     parens_counter += 1
-                                elif token[0] == "RIGHT_PAREN":
+                                elif token.token_type == "RIGHT_PAREN":
                                     parens_counter -= 1
-                                if token[0] == "COMMA" and parens_counter == 0:
+                                if token.token_type == "COMMA" and parens_counter == 0:
                                     arguments.append([])
                                 else:
                                     arguments[-1].append(token)
                         argument_values = [evaluate(argument) for argument in arguments]
-                        if len(fun_data[1]) != len(argument_values):
-                            raise RuntimeError(f"Expected {len(fun_data[1])} arguments but got {len(argument_values)}.", tokens[0][2])
-                        if callable(fun_data[2]):
-                            return fun_data[2](*argument_values)
+                        if len(fun_data.params) != len(argument_values):
+                            raise RuntimeError(f"Expected {len(fun_data.params)} arguments but got {len(argument_values)}.", tokens[0].token_line)
+                        if callable(fun_data.body):
+                            return fun_data.body(*argument_values)
                         scoped_variables.append({})
-                        for index, parameter in enumerate(fun_data[1]):
-                            scoped_variables[-1][parameter[1]] = argument_values[index]
+                        for index, parameter in enumerate(fun_data.params):
+                            scoped_variables[-1][parameter.token_value] = argument_values[index]
                         try:
-                            execute(fun_data[2])
+                            execute(fun_data.body)
                         finally:
                             scoped_variables.pop()
                         return None
                     else:
-                        raise RuntimeError(f"Can only call functions and classes.", tokens[0][2])
+                        raise RuntimeError(f"Can only call functions and classes.", tokens[0].token_line)
                 else:
-                    raise RuntimeError(f"can't evaluate: {tokens}", tokens[0][2])
+                    raise RuntimeError(f"can't evaluate: {tokens}", tokens[0].token_line)
 
-            if tokens[last_operator_index][0] == "EQUAL":
+            if tokens[last_operator_index].token_type == "EQUAL":
                 target = tokens[:last_operator_index]
-                if len(target) != 1 or target[0][0] != "IDENTIFIER":
+                if len(target) != 1 or target[0].token_type != "IDENTIFIER":
                     raise CompileError("Invalid assignment target.")
-                name = target[0][1]
+                name = target[0].token_value
                 value = evaluate(tokens[last_operator_index + 1:])
                 for scope in reversed(scoped_variables):
                     if name in scope:
                         scope[name] = value
                         return value
-                raise RuntimeError(f"Undefined variable '{name}'.", tokens[last_operator_index][2])
+                raise RuntimeError(f"Undefined variable '{name}'.", tokens[last_operator_index].token_line)
 
             left = evaluate(tokens[:last_operator_index])
             right = tokens[last_operator_index + 1:]
-            match tokens[last_operator_index][0]:
+            match tokens[last_operator_index].token_type:
                 case "PLUS":
                     right_value = evaluate(right)
                     if type(left) != type(right_value) or type(left) not in (float, str):
-                        raise RuntimeError("Operands must be two numbers or two strings.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be two numbers or two strings.", tokens[last_operator_index].token_line)
                     return left + right_value
                 case "MINUS":
                     right_value = evaluate(right)
                     if not isinstance(left, float) or not isinstance(right_value, float):
-                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index].token_line)
                     return left - right_value
                 case "STAR":
                     right_value = evaluate(right)
                     if not isinstance(left, float) or not isinstance(right_value, float):
-                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index].token_line)
                     return left * right_value
                 case "SLASH":
                     right_value = evaluate(right)
                     if not isinstance(left, float) or not isinstance(right_value, float):
-                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index].token_line)
                     return left / right_value
                 case "GREATER":
                     right_value = evaluate(right)
                     if not isinstance(left, float) or not isinstance(right_value, float):
-                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index].token_line)
                     return left > right_value
                 case "LESS":
                     right_value = evaluate(right)
                     if not isinstance(left, float) or not isinstance(right_value, float):
-                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index].token_line)
                     return left < right_value
                 case "AND":
                     if not is_truthy(left):
@@ -397,12 +466,12 @@ def main():
                 case "GREATER_EQUAL":
                     right_value = evaluate(right)
                     if not isinstance(left, float) or not isinstance(right_value, float):
-                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index].token_line)
                     return left >= right_value
                 case "LESS_EQUAL":
                     right_value = evaluate(right)
                     if not isinstance(left, float) or not isinstance(right_value, float):
-                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index][2])
+                        raise RuntimeError("Operands must be numbers.", tokens[last_operator_index].token_line)
                     return left <= right_value
                 case "EQUAL_EQUAL":
                     right_value = evaluate(right)
@@ -412,14 +481,14 @@ def main():
                     return not (type(left) == type(right_value) and left == right_value)
 
     def print_tokens(tokens):
-        for token_label, text, line in tokens:
-            if token_label == "STRING":
-                literal = text[1:-1]
-            elif token_label == "NUMBER":
-                literal = float(text)
+        for token in tokens:
+            if token.token_type == "STRING":
+                literal = token.token_value[1:-1]
+            elif token.token_type == "NUMBER":
+                literal = float(token.token_value)
             else:
                 literal = "null"
-            print(f"{token_label} {text} {literal}")
+            print(f"{token.token_type} {token.token_value} {literal}")
         print("EOF  null")
 
     def stringify(value):
@@ -431,10 +500,10 @@ def main():
             return "false"
         if isinstance(value, float) and value.is_integer():
             return str(int(value))
-        if isinstance(value, tuple) and value[0] == "FUNCTION":
-            if callable(value[2]):
+        if isinstance(value, LoxFunction):
+            if callable(value.body):
                 return "<native fn>"
-            return f"<fn {value[3]}>"
+            return f"<fn {value.name}>"
         return str(value)
 
     if len(sys.argv) < 3:
